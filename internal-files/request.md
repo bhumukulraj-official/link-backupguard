@@ -23,8 +23,8 @@ Daily PostgreSQL/MySQL backup to Drive + Telegram success ping.
 - **F4:** Document and demonstrate one restore into an isolated database.
 
 ## Budget the request would carry
-- Proposed: ₹3,500
-- Same amount in paise for `POST /requests`: 350000
+- Proposed: ₹25,000
+- Same amount in paise for `POST /requests`: 2500000
 - Currency: INR
 - Flexible: no, until a client negotiates
 - Deadline: not set

@@ -1,6 +1,6 @@
 # Product requirements — BackupGuard
 
-Status: approved for build. Budget envelope: ₹3,500.
+Status: approved for build. Budget envelope: ₹25,000.
 
 ## Business problem
 Small companies never backup DB. The original business claims are supplied assumptions, not independently validated market statistics.
