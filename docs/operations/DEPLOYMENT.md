@@ -1,37 +1,53 @@
 # Deployment, integrations and operations — BackupGuard
 
-Status: approved instructions, not a record of an existing deployment. Runtime: Python worker/CLI with scheduled execution. Repository, build commands, provider account IDs and production URLs will be filled from the actual implementation; none are fabricated.
+Status: **proposed runbook, not a record of an existing deployment**. No source repository, host, Drive account, schedule or restore evidence exists yet. Runtime: one Python worker/CLI with the host's cron or systemd timer; there is no public web application. Exact commands below are proposed names to be pinned to the implementation at M1.
 
 ## Client-owned prerequisites
-Confirm domain/hosting owner, least-privileged database/storage accounts, budget cap, billing owner, integration permissions, test contact/data and one escalation contact. Suggested services in the idea list: `Python, Bash, Telegram Bot API, Cron`. These are not evidence that credentials, credits or production access already exist.
+
+- One supported Linux host/VM with Python 3, outbound HTTPS to PostgreSQL and Google Drive, a non-root service account and enough temporary disk for one encrypted dump.
+- One client-owned PostgreSQL source with a **read-only, least-privileged** account, one separate backup-metadata PostgreSQL database/schema, and one isolated restore target that is not the source.
+- One client-owned Google Drive destination folder with a least-privileged OAuth/service-account credential (BG-02). The client pays hosting, Drive/storage and any later provider fees.
+- Client technical owner supplies encryption-key custody/recovery decision, retention choice (BG-03/BG-05), host access, budget cap and escalation contact. No MySQL or Telegram account is required.
 
 ## Provider-specific readiness
-- Use least-privileged DB and Drive credentials.
-- Backup success is not proven restore.
-- Never send secrets or database contents to Telegram.
 
-Use provider sandboxes until account review is complete. Write down approved scopes, callback/webhook URL, secret rotation procedure, rate/usage limits, account recovery owner and recurring fee in the actual handover. A provider failure must not be converted into fake successful output. If unsupported, agree a manual/import fallback and revised scope.
+Close BG-01 to BG-05 before activation: source version/size/connectivity, Drive folder/scopes/billing, encryption method/key storage/rotation, isolated restore target and RPO/RTO/retention. Verify the Drive contract in `../architecture/INTEGRATION_CONTRACT_DRIVE.md` against a test folder and synthetic database. A provider failure must remain a failed run, never a successful backup claim. MySQL and Telegram are later-phase decisions.
 
 ## Environment separation
-Separate development, staging and production credentials and databases. Minimum configuration categories (exact variable names are implementation-defined): app origin, database connection, auth/session secret if web app, private object storage where used, provider credentials/webhook secret, job schedule and usage cap. Never commit real secrets, customer files or live tokens. Provide a redacted .env.example in the eventual source handover.
 
-## Deployment sequence
-1. Pin supported dependencies/lockfile and test on the selected runtime. Use the simplest hosting arrangement that supports the actual worker duration, cron, WebSockets and storage needs; serverless is not automatically suitable for long AI/voice/backup jobs.
-2. Provision scoped database/storage, restrict network access, configure HTTPS/domain and secret management. Back up before migrations; run forward-compatible migrations using a controlled account.
-3. Deploy staging, run F1–F4 smoke and failure tests, and verify provider sandbox callbacks. Confirm raw-body handling for signed callbacks when required.
-4. Configure job scheduling/retries, alert recipient, retention and spending limits. Client explicitly approves third-party charges before activation.
-5. Deploy production only after approval. Run authorized smoke check and capture version, migration and result. Keep a previous working release for rollback; schema rollback may require a forward fix or restore, not a blind downgrade.
+Use separate synthetic development, staging and production sources, metadata stores, Drive folders and keys. Proposed environment/configuration names (final names are implementation-defined and must appear in a redacted `.env.example`):
 
-## Backups and recovery
-Daily encrypted DB/configuration backup for persistent data; private object retention/versioning where files are used. Confirm retention and restore ownership before launch; proposed baseline is seven daily copies, not an agreed SLA. Restore at least one isolated sample before acceptance and after material schema changes. Recovery targets and acceptable data loss require client agreement. Never test restore over production first.
+- `BACKUP_SOURCE_DATABASE_URL` — read-only source connection reference.
+- `BACKUP_METADATA_DATABASE_URL` — separate metadata connection reference.
+- `BACKUP_DRIVE_FOLDER_ID`, `BACKUP_DRIVE_CREDENTIALS_FILE` — approved destination and credential reference.
+- `BACKUP_ENCRYPTION_KEY_FILE` — key reference; never the key value in logs/exports.
+- `BACKUP_SCHEDULE`, `BACKUP_RETENTION_DAYS`, `BACKUP_MAX_ATTEMPTS` — approved schedule/retention/retry limits.
+- `BACKUP_RESTORE_TARGET_URL`, `BACKUP_RESTORE_ISOLATED_CONFIRM` — isolated-target guard; no default target.
+
+Never commit real secrets, database contents or live tokens. Use a secret file/manager with OS permissions restricted to the service account.
+
+## Proposed commands and deployment sequence
+
+1. Pin Python and dependencies in a lockfile. Create a virtual environment and install with `python -m venv .venv && .venv/bin/pip install -r requirements.txt`. Validate configuration with `python -m backupguard config validate` and test source/Drive permissions with synthetic data.
+2. Provision the metadata schema using a controlled migration command (proposed `python -m backupguard db migrate`). Back up the metadata store before migration. Restrict network access and file permissions.
+3. Deploy the staging worker. Run the proposed `python -m backupguard run --once` and `python -m backupguard runs export --format csv`. Verify a failed Drive/permission path and confirm no duplicate artifact on retry.
+4. Install the approved cron/systemd schedule only after staging passes (illustrative cron: `15 2 * * * /opt/backupguard/.venv/bin/python -m backupguard run --scheduled`). Configure bounded retries and the operator review path. The client approves third-party charges before activation.
+5. Deploy production with the same pinned version. Record version, configuration checksum and smoke result. Keep the previous release for rollback; schema rollback may require a forward fix or metadata restore.
+6. Perform one operator-approved isolated restore using proposed `python -m backupguard restore --run-id <id> --target <isolated-target> --confirm-isolated`, then verify checksum and application-level sample data. Record RPO/RTO evidence; never restore over production first.
+
+## Backups, retention and recovery ownership
+
+The client technical owner owns the metadata backup, encryption-key recovery and isolated restore target. Proposed baseline: encrypted daily metadata/configuration backup with seven daily copies, separate from artifact keys, until BG-05 sets the agreed retention. The worker applies artifact retention only after `verified`; no unapproved deletion is allowed. The client accepts the recovery point/time and data-loss window in writing. A lost encryption key makes artifacts unrecoverable and must be called out at handover.
 
 ## Monitoring and cost control
-Observe application failures, failed/old jobs, provider error/rate-limit count, latency, storage growth and service usage/spend; alert through one client-approved channel without personal payloads or secrets. Worker tools report last successful run. Set bounded retries with exponential backoff and stop after repeated permanent failures for operator review. Pause expensive features at the approved budget cap.
+
+Observe last successful run, failed/old runs, dump duration/size, local disk headroom, Drive errors/quota and metadata growth. The operator reviews the run/error log and export; there is no Telegram alert in this pilot. Alert through one client-approved channel without database contents or secrets. Stop repeated permanent failures for operator review and pause uploads at the approved storage/budget cap.
 
 ## Minimal incident runbook
-- Provider outage/expired token: pause external writes, preserve queued work, notify owner, rotate/re-authorize and replay idempotently after recovery.
-- Incorrect generated/calculated output: disable publication, retain version/audit evidence, obtain human correction and identify affected records.
-- Data exposure: revoke affected access/keys, stop public shares, preserve sanitized evidence and notify the responsible client contact; follow client-approved legal response process.
-- Bad deploy/data issue: stop jobs, compare version/migration, roll application back only if schema-compatible; otherwise forward fix or isolated restore with approval.
 
-Support contact, production URLs, actual commands, health path, observability destination and recovery test results are required at handover and currently **not supplied**.
+- **Drive outage/expired credential:** pause external writes, preserve the failed run, rotate/re-authorize and replay the same run ID after recovery; verify no duplicate artifact.
+- **Source/metadata failure:** stop the schedule, preserve logs, verify read-only source access and restore metadata from the latest approved copy if needed.
+- **Key/credential exposure:** stop jobs, revoke affected credentials, rotate keys under the approved recovery procedure and assess affected artifacts with the client.
+- **Bad deploy/retention issue:** stop the schedule, compare version/configuration, roll back only if metadata-compatible; otherwise forward-fix or restore with approval.
+
+Support contact, production host, actual commands, health check, observability destination and recovery test results are required at handover and currently **not supplied**.

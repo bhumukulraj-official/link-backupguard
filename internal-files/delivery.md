@@ -12,9 +12,10 @@ Current description: proposed BackupGuard pilot for SaaS Startup / Agency
 | M3 — handover | Acceptance tests, repository/export, deployment instructions and restore evidence | Named signatory records final acceptance | pending |
 
 ## Go / no-go
-- Use least-privileged DB and Drive credentials.
-- Backup success is not proven restore.
-- Never send secrets or database contents to Telegram.
+- Use least-privileged PostgreSQL and Drive credentials.
+- Backup success is not proven restore; F4 must pass before a restorable claim.
+- MySQL and Telegram are deferred and require a written change request.
+- Never write secrets or database contents to logs or exports.
 
 ## Fill in after completion
 - Repository URL:

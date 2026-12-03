@@ -84,7 +84,7 @@
     "revisionsIncluded": null,
     "requiresContract": null,
     "validUntil": null,
-    "excludedScope": "High availability, zero data loss, arbitrary databases, 24/7 managed support. Also excluded: native mobile apps, enterprise multi-tenancy unless explicitly scoped, data migration, 24/7 support, custom hardware, penetration-test certification and full legal/tax compliance certification."
+    "excludedScope": "MySQL support and Telegram notifications (later priced phase), high availability, zero data loss, arbitrary databases, multiple destinations, 24/7 managed support. Also excluded: native mobile apps, enterprise multi-tenancy unless explicitly scoped, data migration, 24/7 support, custom hardware, penetration-test certification and full legal/tax compliance certification."
   },
   "delivery": {
     "status": "not_started",
@@ -113,9 +113,10 @@
       }
     ],
     "goNoGo": [
-      "Use least-privileged DB and Drive credentials.",
-      "Backup success is not proven restore.",
-      "Never send secrets or database contents to Telegram."
+      "Use least-privileged PostgreSQL and Drive credentials.",
+      "Backup success is not proven restore; F4 must pass before a restorable claim.",
+      "MySQL and Telegram are deferred and require a written change request.",
+      "Never write secrets or database contents to logs or exports."
     ],
     "repositoryUrl": null,
     "deploymentUrl": null,

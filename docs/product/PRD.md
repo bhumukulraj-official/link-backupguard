@@ -1,38 +1,41 @@
 # Product requirements — BackupGuard
 
-Status: approved for build. Budget envelope: ₹25,000.
+Status: proposed for client confirmation. Budget envelope: ₹25,000.
 
-## Business problem
-Small companies never backup DB. The original business claims are supplied assumptions, not independently validated market statistics.
+## Business need
+Small companies can lose their only database and still have no proof that a backup can be restored. The buyer needs one repeatable encrypted backup and one evidenced isolated restore, not a managed backup platform. The original business claims are supplied assumptions, not independently validated market statistics.
 
 ## Users and intended result
-- **Business owner/operator:** SaaS Startup / Agency; approves settings, outputs and exceptions.
-- **End user/data subject:** the customer, member, applicant, signer or other affected person where the workflow requires one. Exact permissions and consent are confirmed at kickoff; no public signup by default.
+- **Business owner/technical operator:** SaaS Startup / Agency; configures the approved source/destination, reviews runs, exports sanitized evidence and approves the restore test.
+- **Worker/service account:** runs scheduled backups with least privilege and has no interactive login.
+- **Public/end users:** no access and no public signup in this pilot. See `PILOT_SPEC.md` for the permission matrix.
 
 ## Pilot functional requirements
-1. **F1:** Configure one PostgreSQL or MySQL source.
-2. **F2:** Create encrypted daily backup to one Drive destination.
-3. **F3:** Send Telegram result without data attachments.
-4. **F4:** Document and demonstrate one restore into an isolated database.
+1. **F1:** Configure one approved PostgreSQL source with a least-privileged account and a tested connection.
+2. **F2:** Create an encrypted daily backup to one client-approved Drive destination, with checksum and run record.
+3. **F3:** Let the operator review run history and export a sanitized run record; no database contents or secrets are exported.
+4. **F4:** Document and demonstrate one restore into an explicitly isolated database, with checksum and representative-data verification.
+
+MySQL and Telegram are not pilot features. See `SCOPE.md` for the later-phase boundary and `PILOT_SPEC.md` for BRD/FRD behavior.
 
 ## Main user journey
-The operator configures the approved inputs and provider sandbox → submits one eligible case → reviews the primary result → approves any external action → confirms the result/history. Human fallback remains available if an integration or model fails.
+The operator configures one approved PostgreSQL source and one Drive destination, runs a connection test, and starts an approved manual backup. The worker creates an encrypted artifact and checksum; the operator reviews the run in history and exports a sanitized record. Finally, the operator selects a verified artifact, confirms an isolated target, and records the restore result. A failed connection, dump, upload, export or restore stays visible for retry. The pilot does not call Telegram and does not support MySQL.
 
 Domain lifecycle proposal: `scheduled → dumping → encrypted → uploaded → verified → retention_checked`.
 
 ## Acceptance and success evidence
-- Demonstrate F1–F4 using client-approved synthetic fixtures and retain sanitized evidence in the handover checklist.
-- Validate one normal case, one invalid input, one permission failure and one provider failure before go-live. See TESTING_STRATEGY.md for feature-specific checks.
-- No unsupported claims of accuracy, legal/tax compliance, saved costs, revenue uplift or production performance. Agree numeric targets using a real representative pilot dataset before acceptance.
-- For asynchronous actions, show queued/failed/retry state rather than an incorrect success message. No silent data loss or duplicate external action on a retried input.
+- Demonstrate F1–F4 using the pass/fail cases in `../engineering/TESTING_STRATEGY.md`; retain sanitized run and restore evidence in the handover checklist.
+- Prove one normal backup, one failed dump/upload, one permission failure and one isolated restore before go-live. A retry must not duplicate a Drive artifact.
+- No unsupported claims of high availability, zero data loss, security certification or production recovery time. Agree numeric recovery expectations using the client's real approved environment before acceptance.
+- A backup is not called restorable until F4 has passed. No database contents, credentials or key material appear in logs or exports.
 
 ## Dependencies and launch constraints
-- Use least-privileged DB and Drive credentials.
-- Backup success is not proven restore.
-- Never send secrets or database contents to Telegram.
+- The client must supply the PostgreSQL access, Drive destination, encryption/key decision, retention choice and isolated restore target listed in `PILOT_SPEC.md`.
+- Use least-privileged database and Drive credentials. Backup success is not proven restore.
+- MySQL, Telegram, high availability, arbitrary database engines and 24/7 managed support are outside the pilot.
 
 ## Non-functional baseline
-Use HTTPS, server-side secrets, least-privileged operator access, input limits and audit trails for important writes. UI must expose empty/loading/error states, keyboard-accessible controls and mobile-readable primary screens where a web UI is included. Baseline workload is one business and the explicit limits above, not an unlimited multi-tenant SaaS. Availability, response-time and recovery SLAs are not sold at this price.
+Use encrypted transport, server-side secrets, least-privileged service accounts, input limits and audit records for configuration, export and restore actions. The operator surface must expose empty/loading/error states and be keyboard accessible where a UI is supplied. Baseline workload is one business, one source and one destination, not an unlimited multi-tenant SaaS. Availability, response-time and recovery SLAs are not sold at this price.
 
 ## Decisions required before build
-Confirm actual client, user roles, permission matrix, sample inputs, provider eligibility, allowed data processing region, consent/retention policy, expected volume and acceptance signatory. Confirm whether original claims deferred by SCOPE.md need a separately priced phase.
+See `PILOT_SPEC.md` §3 for the owned and statused register. BG-01 through BG-05 and BG-07 are unresolved build/acceptance blockers; BG-08 is a commercial gate. BG-06 records the resolved pilot decision to defer MySQL and Telegram. Do not treat a development prompt as build-ready until the blockers have named owners and closure evidence.

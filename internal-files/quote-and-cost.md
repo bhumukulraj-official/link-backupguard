@@ -25,11 +25,17 @@ Quote line items on the studio API use rupees.
 - Payments are separate from the M1–M3 delivery gates.
 
 ## Left out of this price
-High availability, zero data loss, arbitrary databases, 24/7 managed support. Also excluded: native mobile apps, enterprise multi-tenancy unless explicitly scoped, data migration, 24/7 support, custom hardware, penetration-test certification and full legal/tax compliance certification.
+MySQL support and Telegram notifications (later priced phase), high availability, zero data loss, arbitrary databases, multiple destinations, 24/7 managed support. Also excluded: native mobile apps, enterprise multi-tenancy unless explicitly scoped, data migration, 24/7 support, custom hardware, penetration-test certification and full legal/tax compliance certification.
 
 ## Still open before a quote is sent
-- Tax inclusive or exclusive
-- Revisions included
-- Whether a contract signature is required
-- Quote valid-until date
-- Warranty, support, cancellation and IP terms
+
+| Item | Owner | Status | Due gate / build impact |
+|---|---|---|---|
+| BG-01 source version/size/connectivity and read-only account | Client technical owner | Open — blocker | M1; blocks backup |
+| BG-02 Drive folder, scopes and billing owner | Client owner | Open — blocker | M1; blocks upload |
+| BG-03 encryption/key custody/rotation/recovery | Client technical owner + Studio lead | Open — blocker | M1; blocks backup/restore |
+| BG-04 isolated restore target and verification queries | Client technical owner | Open — blocker | M1/M2; blocks restore evidence |
+| BG-05 retention, RPO/RTO and accepted data-loss window | Client owner | Open — blocker | M2/M3; blocks acceptance |
+| BG-07 named acceptance signatory and synthetic source/restore fixtures | Client owner | Open — blocker | M2/M3; blocks acceptance |
+| BG-06 MySQL support and Telegram notification deferred until after the pilot | Studio lead + Client owner | Resolved for this pilot | Excluded in SCOPE; revisit only by change request |
+| BG-08 tax inclusive/exclusive, revisions, contract signature, quote validity, warranty, support, cancellation and IP | Studio lead + Client owner | Open — commercial gate | Blocks quote/contract |

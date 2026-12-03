@@ -1,33 +1,38 @@
 # Testing and acceptance — BackupGuard
 
-Proposed plan; **no tests have been executed and no acceptance passed**.
+Status: **cases defined; execution not yet recorded**. Evidence must use client-approved synthetic or explicitly authorized data. The release gate is not passed until every case below has a result, fixture, timestamp, environment, reviewer and sanitized evidence.
 
-## Feature traceability
-| Test / requirement | Scenario | Expected evidence |
-|---|---|---|
-| AT-01 / F1 | Configure one PostgreSQL or MySQL source | Approved fixture exercises the workflow; operator verifies persisted result or exported artifact, correct permission and a clear error for invalid input. |
-| AT-02 / F2 | Create encrypted daily backup to one Drive destination | Approved fixture exercises the workflow; operator verifies persisted result or exported artifact, correct permission and a clear error for invalid input. |
-| AT-03 / F3 | Send Telegram result without data attachments | Approved fixture exercises the workflow; operator verifies persisted result or exported artifact, correct permission and a clear error for invalid input. |
-| AT-04 / F4 | Document and demonstrate one restore into an isolated database | Approved fixture exercises the workflow; operator verifies persisted result or exported artifact, correct permission and a clear error for invalid input. |
+## Feature acceptance cases
 
-## Domain-specific review
-- Verify the exact sequence `scheduled → dumping → encrypted → uploaded → verified → retention_checked` on approved fixtures, including a rejected/failed branch; record actual transition guards in implementation tests.
-- Validate the entity relationships in ARCHITECTURE.md: deleting or editing one database cannot corrupt related backup records; archived records follow the agreed retention policy.
-- Review each product-specific constraint below with a named business owner, not only a developer:
-- Use least-privileged DB and Drive credentials.
-- Backup success is not proven restore.
-- Never send secrets or database contents to Telegram.
+| ID | Feature | Pass case | Fail case |
+|---|---|---|---|
+| BG-F1-P / BG-F1-F | Configure one PostgreSQL source | **Pass:** an approved PostgreSQL fixture with a least-privileged account saves successfully; the connection test shows the supported version and the schedule can be activated. | **Fail:** wrong password, unreachable host, invalid port, disabled TLS requirement or unsupported version leaves the source inactive, shows a sanitized error and writes no secret to logs. An over-privileged account is rejected. |
+| BG-F2-P / BG-F2-F | Create encrypted daily backup | **Pass:** a scheduled or approved manual run creates a non-empty encrypted artifact, checksum, size, Drive file ID and `BackupRun`; a second checksum check matches after upload. | **Fail:** dump failure, full local disk, encryption failure, Drive timeout/denied scope or checksum mismatch produces `failed` with sanitized evidence. Bounded retry does not create a duplicate Drive artifact. |
+| BG-F3-P / BG-F3-F | Review/export run log | **Pass:** the operator filters by date/status and exports JSON/CSV with run ID, source label, status, timestamps, size, checksum and sanitized error code. | **Fail:** an empty filter shows a true empty state; a failed export is retryable; anonymous/non-operator access is denied; exports contain no password, token, key material or database row. |
+| BG-F4-P / BG-F4-F | Demonstrate isolated restore | **Pass:** a verified artifact restores into the approved isolated target; checksum and a representative table/count match; `RestoreTest` records the evidence. | **Fail:** checksum mismatch, target connection failure or verification failure records `failed` and preserves evidence. A target matching the source, or lacking the isolated marker, is blocked before any write. |
 
-## Automated checks before release
-- Unit: validation boundaries, state guards, deterministic totals/rules and timezone-sensitive dates. Financial units must survive save/read/export without a 100x error.
-- Integration: DB constraints, provider sandbox request/response mapping, denied OAuth scope, timeout/rate limit and expired credentials. No mock-only “production ready” claim.
-- Retry/concurrency: resend one input/event twice, crash after persistence and retry, then prove no duplicate irreversible action. Test concurrent requests to a scarce slot/stock/ticket when applicable.
-- Access control: anonymous user denied on private routes; user A cannot read/update user B objects; operator access cannot disclose secrets. Worker-only configuration permissions tested instead of irrelevant signup tests.
-- Abuse: oversize/malformed upload, injected HTML/script, prompt injection for AI paths, invalid webhook signature and unsafe URLs where those surfaces exist.
-- End-to-end: approved fixture through F1–F4 to final visible artifact/history; UI loading/empty/error/retry states and keyboard/mobile checks where UI exists.
+## State and retry checks
 
-## Operational acceptance
-Deploy staging, run smoke test, restore backup into isolated storage/database and verify one representative record/artifact. Validate error notifications without posting private data. Record tested provider sandbox versus production clearly, with consent for any production test transaction.
+- Verify every allowed transition in `PILOT_SPEC.md` §"State and action rules"; reject an action that does not apply to the current state.
+- Run the same scheduled event twice and confirm one logical run with no duplicate external artifact.
+- Kill the worker after metadata persistence but before upload completion; retry and confirm a consistent run/attempt history.
+- Confirm `verified → retention_checked` occurs only under the approved retention rule and that no unapproved deletion occurs.
+
+## Security and operational checks
+
+- Anonymous and non-operator access to configuration, run history, export and restore is denied.
+- Database credentials, Drive tokens, encryption keys and database contents are absent from logs, exports and error messages.
+- Drive token expiry, denied scope, timeout and rate limit produce visible retryable failures, not false success.
+- A daily encrypted metadata backup is restored into isolated storage and one representative `BackupRun`/`RestoreTest` is verified before M3.
+- The restore evidence records the tested PostgreSQL/Drive environment, artifact checksum, target isolation check and reviewer. No production restore is used as a test.
 
 ## Release gate / evidence register
-No unresolved critical/high security or data-loss defects; business owner approves F1–F4 and exclusions. Record test ID, fixture, environment, result, timestamp, sanitized screenshot/log and reviewer in the actual handover. All current results are **NOT RUN**. Numeric load/accuracy targets require agreed representative samples; no benchmark is invented here.
+
+No unresolved critical/high security or data-loss defect is accepted. The business owner approves F1–F4, the PostgreSQL-only/Drive-only boundary and the deferred MySQL/Telegram phase. Record actual results below during implementation; all current results are **NOT RUN**.
+
+| Evidence item | Required record |
+|---|---|
+| Test execution | Test ID, fixture ID, environment, result, timestamp and reviewer |
+| Backup evidence | Run ID, encrypted artifact reference, checksum, size and sanitized Drive result |
+| Restore evidence | Isolated target label, checksum result, representative verification and sanitized log/screenshot |
+| Handover | Accepted limitations, retention/key owner, restore procedure and client signatory |

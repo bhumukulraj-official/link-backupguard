@@ -1,40 +1,51 @@
 # Architecture — BackupGuard
 
-Status: approved minimal design. No source code, migrations or runtime behavior is claimed to exist.
+Status: proposed minimal design for the ₹25,000 bounded pilot. No source code, migrations or runtime behavior is claimed to exist. Explicit decisions are in `ADR.md`.
 
 ## Deployment shape and modules
-**Python worker/CLI with scheduled execution.** Prefer one deployable business backend to keep the ₹25,000 envelope realistic. The list originally suggests: `Python, Bash, Telegram Bot API, Cron`. Select maintained supported versions during implementation; do not freeze Next.js 14 or particular AI model names merely because the idea list mentions them.
 
-Modules: identity/configuration → database, backup, restore → provider adapters → audit/error handling. UI requests pass through server-side validation and domain permissions before database writes or provider calls. For a worker-only tool, configuration uses an operator-only file/environment, not unnecessary registration screens.
+**One Python worker/CLI with an operating-system scheduler.** There is no public web application. The operator uses an operator-only configuration/review surface; the worker runs the daily schedule and the approved restore. The original MySQL and Telegram suggestions are deferred; see `ADR.md` ADR-004.
 
-Data flow: authorized input → validation/limits → persist minimal record → apply domain logic → human review where required → authorized external action/export → persisted outcome. Slow external operations use a bounded job table/worker where necessary. Start with cron or Postgres-backed job records; add Redis/BullMQ only if workflow concurrency/retry demands justify the extra service (the workflow-builder idea may warrant it after measurement).
+Modules: operator configuration → source/connection test → dump/encryption → Drive adapter → run/export log → isolated restore → audit/error handling. The worker reads the approved source through a least-privileged account, writes metadata to a separate backup-metadata store and writes encrypted artifacts to one Drive destination.
 
-## Conceptual data model
-- `BackupRun(sourceId,startedAt,status,checksum)`
-- `Artifact(runId,remoteId,sizeBytes)`
-- `RestoreTest(artifactId,result,at)`
-- Add stable IDs, created/updated timestamps and owner/business scope to persisted entities; keep personal fields only when required.
-- Job/Event when asynchronous: id, sourceEventId (unique per provider), entityId, state, attempts, nextAttemptAt and sanitized lastError. Replaying the same event must not duplicate an external effect.
-- AuditEntry: actor, action, resource, timestamp, outcome; redact tokens and sensitive bodies.
+Data flow: approved configuration → validation/limits → unique run record → dump → encrypt/checksum → Drive upload → post-upload verification → retention action. Slow work runs in the worker, not in a web request. A failed step preserves retryable state and sanitized evidence; replaying a run does not duplicate the external artifact.
 
-Storage proposal: **SQLite run manifest plus encrypted artifacts; one isolated database per configured source**. Objects are private by default and referenced by key; downloads require authorized expiring links. DB foreign keys and indexes are to be implemented after entity/volume approval, not presumed present. Enforce relationship ownership and unique provider IDs. Store financial values as integer paise with currency; choose exact decimal arithmetic for rates/quantities, and define rounding before invoice/royalty/calorie-independent calculations.
+## Conceptual data model and access
+
+- `BackupSource(id,businessId,engine,hostRef,databaseName,secretRef,schedule,status)` — Operator read/write; worker read only for approved active configuration.
+- `BackupRun(id,sourceId,startedAt,finishedAt,status,attempt,checksum,sizeBytes,sanitizedError)` — Operator read; worker create/update. Unique source + scheduled occurrence prevents duplicate logical runs.
+- `Artifact(id,runId,remoteId,encryptionKeyRef,sizeBytes,checksum,createdAt)` — Operator read metadata only; worker create. The artifact content is never stored in metadata.
+- `RestoreTest(id,artifactId,targetLabel,isolated,checksumResult,verificationResult,startedAt,finishedAt,result)` — Operator read/approve; worker create/update.
+- `AuditEntry(actor,action,resource,timestamp,outcome)` — Operator read; service append. Redact tokens, passwords, keys and database contents.
+
+All entities carry stable IDs, business/source scope and created/updated timestamps. Foreign keys prevent an artifact or restore test from referencing another source's run. Exact PostgreSQL types, indexes and retention constraints are implemented after BG-01 to BG-05 close. Financial values are not part of this pilot.
 
 ## State flow and invariants
+
 `scheduled → dumping → encrypted → uploaded → verified → retention_checked`
 
-Reject actions that do not apply to the current state; use a version/transaction guard on competing mutations. A failed provider action preserves retryable state and visible failure evidence. Finished/approved financial or contractual outputs are versioned rather than silently overwritten. No public publication or irreversible write is triggered merely by displaying a preview.
+- Scheduler claims an approved occurrence: `scheduled → dumping`.
+- Non-empty dump and successful encryption: `dumping → encrypted`.
+- Successful Drive upload: `encrypted → uploaded`.
+- Post-upload checksum verification: `uploaded → verified`.
+- Approved retention action: `verified → retention_checked`.
+- Any failed step moves to `failed`; an authorized retry creates a new attempt under the same run ID. `retention_checked` is terminal for the pilot.
+
+Reject actions that do not apply to the current state. A failed provider action preserves retryable state and visible failure evidence. No restore can target the source connection or an unmarked target. No unapproved deletion is allowed.
 
 ## Security and privacy model
-- Default single-business scope. Every resource query checks ownership/membership; role checking alone is insufficient. Explicitly public pages expose only publishable fields.
-- Operator authentication: use one maintained auth mechanism with secure sessions/CSRF protection as applicable. If worker-only, restrict OS/service account and configuration access instead. No phone OTP requirement without a real user need.
-- Store secrets on the server/environment; encrypt long-lived provider tokens and rotate on handover. HTTPS; never ship a service key to browser JavaScript.
-- Validate file type/size and identifiers; sanitize rendered rich text; parameterize DB access; rate-limit public entry points; avoid private-network URL fetching and revalidate redirects/DNS for any URL ingestion.
-- Validate provider webhook signature over the required raw payload; reject stale/replayed events when supported; persist before acknowledging when reliable processing requires it.
-- Use test data before production. Agree retention/deletion, access logs, backup retention and third-party processing consent with the client. Do not put original client screenshots/data in public portfolios.
+
+- Single-business scope. Every metadata query checks source/business ownership; there are no public routes.
+- Worker uses a read-only, least-privileged PostgreSQL account and a Drive credential restricted to the approved destination. Operator configuration is protected by the host/OS or an operator-only maintained auth mechanism if a UI is supplied.
+- Secrets and encryption-key references live in server-side secret storage/environment; values are never committed, logged or exported. Rotate temporary credentials at handover.
+- Validate hostnames, ports, identifiers, file sizes and retention values. Parameterize metadata queries and avoid private-network URL fetching.
+- Encrypt artifacts before upload, verify checksums after upload and before restore, and keep metadata backups separate from artifact encryption keys.
+- Use synthetic or explicitly authorized data before production. Agree retention/deletion, access logs and third-party processing with the client.
 
 ## Product-specific safety / design decisions
-- Use least-privileged DB and Drive credentials.
-- Backup success is not proven restore.
-- Never send secrets or database contents to Telegram.
 
-These are proposed guardrails, not signed ADRs. Full OpenAPI, database DDL, exhaustive state diagrams and vendor-specific code contracts are intentionally deferred until approved scope/provider access.
+- Backup success is not proven restore; F4 must pass before a restorable claim.
+- MySQL and Telegram are later-phase decisions, not hidden pilot requirements.
+- A Drive outage or denied scope produces a visible retryable failure, never a fabricated success.
+
+These decisions are recorded with Status, Context, Decision and Consequences in `ADR.md`.
